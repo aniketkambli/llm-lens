@@ -1,3 +1,4 @@
+import { STATIC } from './lib/api'
 import { Navigate, NavLink, Route, Routes, useNavigate, useParams } from 'react-router'
 import { Empty, Loading } from './components/ui'
 import { api } from './lib/api'
@@ -50,7 +51,8 @@ function Shell() {
             <NavLink to={`/p/${project}/traces`} className={link}>Traces</NavLink>
             <NavLink to={`/p/${project}/evals`} className={link}>Evals</NavLink>
           </nav>
-          <a href="https://github.com/aniketkambli/llm-lens" className="ml-auto hidden text-[12.5px] text-faint hover:text-ink sm:block">GitHub</a>
+          {STATIC && <span className="ml-auto hidden text-[12.5px] text-faint md:block">Read-only snapshot, 18 Dec 2026</span>}
+          <a href="https://github.com/aniketkambli/llm-lens" className={`${STATIC ? "md:ml-4" : ""} ml-auto hidden text-[12.5px] text-faint hover:text-ink sm:block`}>GitHub</a>
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-5 py-6">

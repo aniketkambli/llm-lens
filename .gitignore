@@ -6,3 +6,6 @@ web/dist/
 .env
 .DS_Store
 .pytest_cache/
+site/
+web/dist-static/
+.wrangler/

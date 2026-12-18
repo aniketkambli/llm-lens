@@ -101,7 +101,43 @@ export interface Comparison {
   improvements: string[]
 }
 
-async function get<T>(path: string, params?: Record<string, string | number | boolean | undefined>): Promise<T> {
+/**
+ * The online demo is a static snapshot: the same pages, reading JSON files exported
+ * from the server (scripts/export_static.py). Trace filtering then runs in the browser.
+ */
+export const STATIC = import.meta.env.VITE_STATIC === '1'
+
+type Params = Record<string, string | number | boolean | undefined>
+
+async function file<T>(path: string): Promise<T> {
+  const res = await fetch(`/data/${path}.json`)
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
+  return res.json() as Promise<T>
+}
+
+async function staticGet<T>(path: string, p: Params = {}): Promise<T> {
+  if (path === '/stats') return file(`stats/${p.project}-${p.days}`)
+  if (path === '/eval-runs') return file(`runs-by-project/${p.project}`)
+  if (path === '/eval-runs/compare') return file(`compare/${p.a}-${p.b}`)
+  if (path === '/traces') {
+    const all = await file<TraceRow[]>(`trace-lists/${p.project}`)
+    const q = String(p.q ?? '').toLowerCase()
+    const items = all.filter(
+      (t) =>
+        (!p.name || t.name === p.name) &&
+        (!p.status || t.status === p.status) &&
+        (p.include_evals || !(t.tags ?? []).includes('eval')) &&
+        (!q || `${JSON.stringify(t.input)} ${JSON.stringify(t.output)}`.toLowerCase().includes(q)),
+    )
+    const offset = Number(p.offset ?? 0)
+    const names = [...new Set(all.map((t) => t.name))].sort()
+    return { items: items.slice(offset, offset + 50), total: items.length, names } as T
+  }
+  return file(path.slice(1))
+}
+
+async function get<T>(path: string, params?: Params): Promise<T> {
+  if (STATIC) return staticGet<T>(path, params)
   const qs = new URLSearchParams()
   for (const [k, v] of Object.entries(params ?? {})) if (v !== undefined && v !== '') qs.set(k, String(v))
   const res = await fetch(`/api${path}${qs.size ? `?${qs}` : ''}`)
