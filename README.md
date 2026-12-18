@@ -1,5 +1,7 @@
 # llm-lens
 
+**Live demo:** https://llm-lens.aniketkambli.site (a read-only snapshot; run it locally for the full app)
+
 Tracing, cost tracking and evaluation for LLM applications: a small, self-hosted alternative to
 LangSmith or Langfuse, built from scratch.
 
