@@ -114,9 +114,15 @@ def evaluate(
                 root.output = output
             except Exception as exc:
                 error = f"{type(exc).__name__}: {exc}"
-        latency = (time.perf_counter() - t0) * 1000
-        llm_costs = [s.cost_usd for s in root.walk() if s.cost_usd is not None]
-        scores = _score_item(scorers, item, output) if error is None else {}
+            latency = (time.perf_counter() - t0) * 1000
+            # cost of the task alone, before any LLM-judge calls
+            llm_costs = [s.cost_usd for s in root.walk() if s.cost_usd is not None]
+            # score inside the item's trace, so a judge's model calls are part of this eval trace
+            # instead of separate (untagged, production-looking) traces
+            scores: dict[str, float | None] = {}
+            if error is None:
+                with span("score", "eval"):
+                    scores = _score_item(scorers, item, output)
         return {
             "item_id": str(item.get("id")),
             "input": _jsonable(item.get("input")),
