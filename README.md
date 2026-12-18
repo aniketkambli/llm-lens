@@ -1,0 +1,84 @@
+# llm-lens
+
+Tracing, cost tracking and evaluation for LLM applications: a small, self-hosted alternative to
+LangSmith or Langfuse, built from scratch.
+
+- **Python SDK** with zero dependencies: nested spans via `contextvars`, a drop-in wrapper for the
+  Anthropic client that records every model call (prompt, reply, tokens, prompt-cache hits, cost, stop
+  reason), and a background exporter that batches, retries and never raises into your app.
+- **Server**: FastAPI + Postgres. Per-project ingest keys, trace storage with JSONB, and SQL for
+  p50/p95 latency, error rate, cost per day and per model.
+- **Dashboard**: React. Overview charts, searchable trace list, a waterfall view of each request
+  (retrieval, reranking, LLM calls) with inputs and outputs, and eval runs compared item by item.
+- **Evals**: `llmlens.evaluate()` runs a task over a dataset with scorers (exact match, contains,
+  numeric, LLM-as-judge with structured output), traces every item, and uploads the run. `llmlens gate`
+  fails a CI job when a metric drops against a baseline.
+
+Two other projects report to it: [RHP Lens](https://github.com/aniketkambli/rhp-lens) (RAG over IPO
+prospectuses) and [Protocol2Study](https://github.com/aniketkambli/protocol2study) (clinical protocol
+extraction). Their live traffic and eval runs are what the demo shows.
+
+## Architecture
+
+```
+your app ──(llmlens SDK: spans, batched HTTP)──▶ POST /api/ingest ──▶ Postgres (traces, spans)
+                                                                      │
+eval script ──(llmlens.evaluate)──▶ POST /api/eval-runs ──────────────▶ (eval_runs, eval_results)
+                                                                      │
+React dashboard ◀── GET /api/stats, /api/traces, /api/eval-runs/compare ◀┘
+```
+
+## Use it
+
+```python
+import anthropic, llmlens
+
+llmlens.init(endpoint="http://localhost:8100", api_key="dev-key", project="demo")
+client = llmlens.wrap_anthropic(anthropic.Anthropic())
+
+@llmlens.trace("answer")
+def answer(question: str) -> str:
+    with llmlens.span("retrieve", kind="retrieval", input=question) as s:
+        docs = search(question)
+        s.set_output([d.id for d in docs])
+    reply = client.messages.create(model="claude-opus-5-5", max_tokens=2000,
+                                   messages=[{"role": "user", "content": question}])
+    return reply.content[0].text
+```
+
+See [sdk/README.md](sdk/README.md) for evals and the CI gate.
+
+## Run it locally
+
+Needs Docker, [uv](https://docs.astral.sh/uv/) and Node 20+.
+
+```bash
+docker compose up -d db                       # Postgres on 127.0.0.1:5434
+cd web && npm ci && npm run build && cd ..    # dashboard
+cd server && uv sync
+LENS_INGEST_KEYS="demo:dev-key" uv run uvicorn app.main:app --port 8100
+# open http://localhost:8100
+uv run pytest                                 # SDK and API tests (API tests use the dev database)
+```
+
+Or everything in containers: `docker compose --profile app up --build`.
+
+## Design notes
+
+- **Tracing must never break the app.** Export happens on a daemon thread with a bounded queue; a full
+  queue drops traces with a warning, network errors are retried three times and then logged.
+- **Cost is computed client-side** from token usage, including prompt-cache reads and writes, using a
+  price table per model. Unknown models get no cost rather than a wrong one.
+- **Keys are scoped**: an ingest key can only write to its own project. Read endpoints are public so the
+  demo dashboard needs no login; put the server behind auth for private data.
+- **Eval items are traces too**, tagged `eval`, so a failing score links straight to the retrieval and
+  model calls that produced it. They are excluded from production stats.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `sdk/src/llmlens/` | SDK: `core.py` spans and exporter, `anthropic.py` client wrapper, `evals.py`, `scorers.py`, `cli.py` |
+| `server/app/` | FastAPI app, SQL schema, request models |
+| `server/tests/` | SDK unit tests and API round-trip tests |
+| `web/` | React + Vite + Tailwind dashboard |
