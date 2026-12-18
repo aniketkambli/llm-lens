@@ -1,0 +1,26 @@
+[project]
+name = "llm-lens-server"
+version = "0.1.0"
+description = "Trace ingestion, storage and query API for llm-lens"
+authors = [{ name = "Aniket Kambli" }]
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.168.3",
+    "psycopg[binary,pool]>=3.3.10",
+    "pydantic-settings>=2.16.4",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "llmlens",
+    "httpx2>=2.18.1",
+]
+
+[tool.uv.sources]
+llmlens = { path = "../sdk", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
