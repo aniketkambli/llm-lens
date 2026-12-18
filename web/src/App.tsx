@@ -30,8 +30,8 @@ function Shell() {
   return (
     <div className="min-h-full">
       <header className="sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center gap-5 px-5 py-2.5">
-          <a href="/" className="flex items-center gap-2 font-semibold tracking-tight">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2.5 sm:px-5">
+          <a href="/" className="flex shrink-0 items-center gap-2 whitespace-nowrap font-semibold tracking-tight">
             <img src="/favicon.svg" alt="" className="size-6" />
             llm-lens
           </a>
@@ -50,7 +50,7 @@ function Shell() {
             <NavLink to={`/p/${project}/traces`} className={link}>Traces</NavLink>
             <NavLink to={`/p/${project}/evals`} className={link}>Evals</NavLink>
           </nav>
-          <a href="https://github.com/aniketkambli/llm-lens" className="ml-auto text-[12.5px] text-faint hover:text-ink">GitHub</a>
+          <a href="https://github.com/aniketkambli/llm-lens" className="ml-auto hidden text-[12.5px] text-faint hover:text-ink sm:block">GitHub</a>
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-5 py-6">

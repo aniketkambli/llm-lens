@@ -37,7 +37,7 @@ export default function Evals({ project }: { project: string }) {
         <Empty>No eval runs yet. Run <code className="font-mono">llmlens.evaluate(...)</code> to add one.</Empty>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-line bg-panel">
-          <table className="w-full">
+          <table className="w-full whitespace-nowrap">
             <thead>
               <tr>
                 <Th />

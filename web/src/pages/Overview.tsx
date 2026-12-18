@@ -58,7 +58,7 @@ export default function Overview({ project }: { project: string }) {
           <BarChart label="Cost per day" data={data.daily.map((d, i) => ({ label: labels[i], value: d.cost_usd }))} fmt={usd} />
         </Card>
         <Card title="Models">
-          <table className="w-full">
+          <table className="w-full whitespace-nowrap">
             <thead>
               <tr><Th>Model</Th><Th right>Calls</Th><Th right>Input</Th><Th right>Output</Th><Th right>Cache hits</Th><Th right>Cost</Th></tr>
             </thead>
@@ -80,7 +80,7 @@ export default function Overview({ project }: { project: string }) {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Operations">
-          <table className="w-full">
+          <table className="w-full whitespace-nowrap">
             <thead>
               <tr><Th>Trace</Th><Th right>Count</Th><Th right>p50</Th><Th right>p95</Th><Th right>Avg cost</Th><Th right>Errors</Th></tr>
             </thead>
@@ -99,7 +99,7 @@ export default function Overview({ project }: { project: string }) {
           </table>
         </Card>
         <Card title="Slowest steps (p50)">
-          <table className="w-full">
+          <table className="w-full whitespace-nowrap">
             <thead>
               <tr><Th>Span</Th><Th>Kind</Th><Th right>Calls</Th><Th right>p50</Th><Th right>p95</Th></tr>
             </thead>

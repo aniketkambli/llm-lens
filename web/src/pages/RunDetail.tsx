@@ -33,7 +33,7 @@ export default function RunDetail() {
         <Stat label="Run cost" value={usd(data.summary.cost_usd)} />
       </div>
       <Card title="Items" action={<label className="flex items-center gap-1.5 text-[12.5px] text-muted"><input type="checkbox" checked={failingOnly} onChange={(e) => setFailingOnly(e.target.checked)} /> not perfect only</label>}>
-        <table className="w-full">
+        <table className="w-full whitespace-nowrap">
           <thead>
             <tr><Th>Item</Th><Th>Input</Th>{metrics.map((m) => <Th key={m} right>{m}</Th>)}<Th right>Latency</Th><Th /></tr>
           </thead>

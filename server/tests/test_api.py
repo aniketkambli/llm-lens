@@ -21,6 +21,13 @@ AUTH = {"Authorization": "Bearer test-key"}
 def client():
     with TestClient(app) as c:
         yield c
+    # leave nothing behind in the shared dev database
+    from app import db
+
+    with db.pool().connection() as conn:
+        for table in ("eval_runs", "traces"):
+            conn.execute(f"DELETE FROM {table} WHERE project = 'test-proj'")
+    db.close()
 
 
 def now():

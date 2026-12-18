@@ -34,7 +34,7 @@ export default function Compare() {
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-line bg-panel">
-        <table className="w-full">
+        <table className="w-full whitespace-nowrap">
           <thead><tr><Th>Metric</Th><Th right>Baseline</Th><Th right>Candidate</Th><Th right>Change</Th></tr></thead>
           <tbody>
             {data.metrics.map((m) => {
@@ -69,7 +69,7 @@ export default function Compare() {
         {items.length === 0 ? (
           <div className="py-6 text-center text-sm text-muted">No items in this view.</div>
         ) : (
-          <table className="w-full">
+          <table className="w-full whitespace-nowrap">
             <thead><tr><Th>Item</Th><Th>Input</Th>{data.metrics.map((m) => <Th key={m} right>{m}</Th>)}</tr></thead>
             <tbody>
               {items.map((i) => (

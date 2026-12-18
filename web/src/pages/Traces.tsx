@@ -57,7 +57,7 @@ export default function Traces({ project }: { project: string }) {
         <Empty>No traces match these filters.</Empty>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-line bg-panel">
-          <table className="w-full">
+          <table className="w-full whitespace-nowrap">
             <thead>
               <tr><Th>Time</Th><Th>Operation</Th><Th>Input</Th><Th>Status</Th><Th right>Spans</Th><Th right>Tokens</Th><Th right>Cost</Th><Th right>Latency</Th></tr>
             </thead>
