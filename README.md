@@ -18,6 +18,10 @@ Two other projects report to it: [RHP Lens](https://github.com/aniketkambli/rhp-
 prospectuses) and [Protocol2Study](https://github.com/aniketkambli/protocol2study) (clinical protocol
 extraction). Their live traffic and eval runs are what the demo shows.
 
+![One RHP Lens question as a trace: retrieval steps, reranking and the model call](docs/trace.jpg)
+
+![Two eval runs compared item by item](docs/compare.png)
+
 ## Architecture
 
 ```
