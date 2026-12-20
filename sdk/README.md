@@ -39,7 +39,10 @@ print(run.summary)
 ## CI gate
 
 ```bash
-llmlens gate --endpoint $LENS_URL --run $NEW --baseline $BASE --metric judge_correctness --max-drop 0.02
+llmlens gate --run evals/results/new.json --baseline base.json --metric judge_correctness --max-drop 0.02
+llmlens gate --endpoint $LENS_URL --run $NEW_ID --baseline $BASE_ID --metric judge_correctness
 ```
 
-Exits with 1 when a metric drops by more than the threshold.
+Runs are saved run files (`json.dumps(run.to_dict())`) or ids on a server. Exits with 1 when a metric
+drops by more than the threshold and lists the items whose score fell; in GitHub Actions it also writes
+the table to the job summary. The repository root is a GitHub Action wrapping this (see the main README).

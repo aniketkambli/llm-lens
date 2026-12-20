@@ -1,6 +1,7 @@
 """SDK behaviour that needs no server."""
 
 import asyncio
+import json
 from types import SimpleNamespace
 
 import llmlens
@@ -103,3 +104,29 @@ def test_evaluate_scores_and_summary():
     )
     assert run.summary["metrics"]["contains_all"] == 0.75
     assert all(r["trace_id"] for r in run.results)
+
+
+def test_gate_on_saved_run_files(tmp_path, capsys, monkeypatch):
+    from llmlens.cli import gate
+
+    def run(name, correctness, items):
+        return {
+            "id": name, "name": name,
+            "summary": {"metrics": {"judge_correctness": correctness, "refusal": 1.0}},
+            "results": [{"item_id": i, "scores": {"judge_correctness": s, "refusal": None}} for i, s in items.items()],
+        }
+
+    base, same, worse = tmp_path / "base.json", tmp_path / "same.json", tmp_path / "worse.json"
+    base.write_text(json.dumps(run("base", 0.95, {"q1": 1.0, "q2": 1.0})))
+    same.write_text(json.dumps(run("same", 0.94, {"q1": 1.0, "q2": 1.0})))
+    worse.write_text(json.dumps(run("worse", 0.80, {"q1": 1.0, "q2": 0.5})))
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+
+    args = ["--baseline", str(base), "--metric", "judge_correctness", "--metric", "refusal", "--max-drop", "0.02"]
+    assert gate(["--run", str(same), *args]) == 0
+    assert gate(["--run", str(worse), *args]) == 1
+    out = capsys.readouterr().out
+    assert "FAIL judge_correctness" in out and "q2: judge_correctness 1 -> 0.5" in out
+    assert "**Result: FAIL**" in summary.read_text()
+    assert gate(["--run", "no-such-id", *args]) == 2  # not a file and no endpoint

@@ -1,5 +1,7 @@
 # llm-lens
 
+[![CI](https://github.com/aniketkambli/llm-lens/actions/workflows/ci.yml/badge.svg)](https://github.com/aniketkambli/llm-lens/actions/workflows/ci.yml)
+
 **Live demo:** https://llm-lens.aniketkambli.site (a read-only snapshot; run it locally for the full app)
 
 Tracing, cost tracking and evaluation for LLM applications: a small, self-hosted alternative to
@@ -85,6 +87,26 @@ is a runnable example. Mapping: `gen_ai.request.model` / `gen_ai.response.model`
 `embeddings` become retrieval steps. Exporters send each span as it ends, so a trace can arrive over
 several requests: the trace row is upserted and its totals recomputed from all its spans each time.
 
+### Eval gate in CI
+
+This repository is also a GitHub Action. It fails a pull request whose saved eval run scores worse than
+the same file on the base branch, with no server and no model calls:
+
+```yaml
+- uses: actions/checkout@v7
+  with: { fetch-depth: 0 }
+- uses: aniketkambli/llm-lens@main
+  with:
+    run: evals/results/answers.json
+    baseline-ref: origin/${{ github.base_ref }}
+    metrics: judge_correctness citation_accuracy refusal
+    max-drop: "0.02"
+```
+
+The job summary shows each metric before and after and the items whose score fell.
+[RHP Lens](https://github.com/aniketkambli/rhp-lens/blob/main/.github/workflows/ci.yml) uses it, together
+with a check that its saved evals were run with the prompt currently in the code.
+
 ### Prompt versions
 
 Nothing to configure. A version is the fingerprint of the system prompt; the prompt it belongs to is the
@@ -128,6 +150,7 @@ Or everything in containers: `docker compose --profile app up --build`.
 |---|---|
 | `sdk/src/llmlens/` | SDK: `core.py` spans and exporter, `anthropic.py` client wrapper, `evals.py`, `scorers.py`, `cli.py` |
 | `server/app/` | FastAPI app, SQL schema, request models; `otlp.py` maps OpenTelemetry spans |
+| `action.yml` | The eval gate as a GitHub Action |
 | `examples/otel_app.py` | A plain OpenTelemetry app sending to llm-lens |
 | `server/tests/` | SDK unit tests, API round trips, OpenTelemetry ingest (spans made by the real OTel SDK) and prompt versions |
 | `web/` | React + Vite + Tailwind dashboard |

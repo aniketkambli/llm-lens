@@ -1,0 +1,62 @@
+name: llm-lens eval gate
+description: >
+  Fail the job when an eval run's scores drop against a baseline. Reads saved run files
+  (llmlens run.to_dict() JSON), so it needs no llm-lens server and makes no model calls.
+  On pull requests, give baseline-ref to compare against the same file on the base branch.
+author: Aniket Kambli
+branding:
+  icon: check-circle
+  color: blue
+
+inputs:
+  run:
+    description: Path of the candidate run file.
+    required: true
+  baseline:
+    description: Path of the baseline run file. With baseline-ref, the path inside that ref (defaults to run).
+    required: false
+    default: ""
+  baseline-ref:
+    description: Git ref to read the baseline from, such as origin/main. Needs the ref fetched.
+    required: false
+    default: ""
+  metrics:
+    description: Metrics to check, separated by spaces or commas.
+    required: true
+  max-drop:
+    description: Largest allowed drop per metric, absolute (0.02 = two points).
+    required: false
+    default: "0.0"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      with:
+        python-version: "3.13"
+    - name: Install llmlens
+      shell: bash
+      run: python -m pip install --quiet "$GITHUB_ACTION_PATH/sdk"
+    - name: Gate
+      shell: bash
+      env:
+        RUN: ${{ inputs.run }}
+        BASELINE: ${{ inputs.baseline }}
+        BASELINE_REF: ${{ inputs.baseline-ref }}
+        METRICS: ${{ inputs.metrics }}
+        MAX_DROP: ${{ inputs.max-drop }}
+      run: |
+        set -euo pipefail
+        base="${BASELINE:-$RUN}"
+        if [ -n "$BASELINE_REF" ]; then
+          if ! git cat-file -e "$BASELINE_REF:$base" 2>/dev/null; then
+            echo "No $base on $BASELINE_REF yet: nothing to compare against, passing."
+            echo "Eval gate: no baseline for \`$base\` on \`$BASELINE_REF\`, skipped." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git show "$BASELINE_REF:$base" > "$RUNNER_TEMP/llmlens-baseline.json"
+          base="$RUNNER_TEMP/llmlens-baseline.json"
+        fi
+        args=()
+        for m in ${METRICS//,/ }; do args+=(--metric "$m"); done
+        llmlens gate --run "$RUN" --baseline "$base" --max-drop "$MAX_DROP" "${args[@]}"
