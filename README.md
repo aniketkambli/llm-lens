@@ -28,6 +28,24 @@ Two other projects report to it: [RHP Lens](https://github.com/aniketkambli/rhp-
 prospectuses) and [Protocol2Study](https://github.com/aniketkambli/protocol2study) (clinical protocol
 extraction). Their live traffic and eval runs are what the demo shows.
 
+![Tour: the overview, one request as a waterfall, prompt versions with their eval scores, two eval runs compared](docs/demo.gif)
+
+**In numbers:** the demo holds 458 traces (3,747 spans) and 11 eval runs from the two other projects;
+everything they called cost $0.39 in model tokens, which llm-lens itself worked out per call.
+
+```mermaid
+flowchart LR
+    app["Your app<br/>llmlens SDK"] -- "batched spans" --> ingest["POST /api/ingest"]
+    otel["Any OpenTelemetry app<br/>GenAI spans"] -- "OTLP/HTTP" --> v1["POST /v1/traces"]
+    ev["llmlens.evaluate()"] -- "runs + item scores" --> runs["POST /api/eval-runs"]
+    ingest --> pg[("Postgres<br/>traces, spans, eval runs<br/>prompt fingerprints")]
+    v1 --> pg
+    runs --> pg
+    pg --> ui["Dashboard<br/>overview, waterfall,<br/>prompts, eval compare"]
+    files["Saved run files"] --> gate["llmlens gate<br/>GitHub Action"]
+    gate --> pr["Pull request<br/>pass or fail"]
+```
+
 ![One RHP Lens question as a trace: retrieval steps, reranking and the model call](docs/trace.jpg)
 
 ![Two eval runs compared item by item](docs/compare.png)
@@ -143,6 +161,14 @@ Or everything in containers: `docker compose --profile app up --build`.
   its refusal with an exact sentence, took the refusal score from 88.9% to 100% on both retrieval setups, with every other score within about a point.
 - **Eval items are traces too**, tagged `eval`, so a failing score links straight to the retrieval and
   model calls that produced it. They are excluded from production stats.
+
+## What I'd do next
+
+- **Online evals.** Score a sample of production traces with an LLM judge, so quality is tracked on real
+  traffic and not only on the fixed dataset.
+- **Alerts.** Notify when cost per request, p95 latency or the error rate crosses a threshold.
+- **Auth and retention.** Read endpoints are public for the demo; a real deployment needs login per
+  project and a retention policy for prompts and replies.
 
 ## Layout
 
