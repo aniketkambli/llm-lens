@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  python:
+    name: SDK and server tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: lens
+          POSTGRES_PASSWORD: lens
+          POSTGRES_DB: lens
+        ports: ["5434:5432"]
+        options: >-
+          --health-cmd "pg_isready -U lens" --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - run: uv sync --frozen
+      - run: uv run pytest -q
+
+  web:
+    name: Dashboard build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run build:static
+
+  action:
+    name: Eval gate action
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Make two saved runs
+        run: |
+          mkdir -p "$RUNNER_TEMP/runs"
+          echo '{"name":"base","summary":{"metrics":{"accuracy":0.90}},"results":[{"item_id":"a","scores":{"accuracy":1}}]}' > "$RUNNER_TEMP/runs/base.json"
+          echo '{"name":"new","summary":{"metrics":{"accuracy":0.89}},"results":[{"item_id":"a","scores":{"accuracy":1}}]}' > "$RUNNER_TEMP/runs/new.json"
+      - name: Gate passes within the allowed drop
+        uses: ./
+        with:
+          run: ${{ runner.temp }}/runs/new.json
+          baseline: ${{ runner.temp }}/runs/base.json
+          metrics: accuracy
+          max-drop: "0.02"
