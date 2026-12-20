@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from psycopg.types.json import Jsonb
 
@@ -82,6 +83,74 @@ def ingest(body: IngestBody, project: str = Depends(project_for_key)) -> dict[st
                 ],
             )
     return {"accepted": len(body.traces)}
+
+
+@app.post("/v1/traces")
+async def otlp_traces(request: Request, project: str = Depends(project_for_key)) -> Response:
+    """OpenTelemetry OTLP/HTTP traces (protobuf or JSON). See otlp.py for the mapping."""
+    from . import otlp
+
+    ctype = request.headers.get("content-type", "application/x-protobuf")
+    try:
+        body = otlp.decode_body(await request.body(), ctype, request.headers.get("content-encoding", ""))
+        traces = otlp.group(body)
+    except Exception as exc:  # malformed payloads are the client's problem, not a 500
+        raise HTTPException(400, f"could not read OTLP payload: {type(exc).__name__}") from exc
+
+    with db.pool().connection() as conn, conn.cursor() as cur:
+        for trace_id, spans in traces.items():
+            res = spans[0]["_resource"]
+            root = next((s for s in spans if not s["parent_id"]), None)
+            first = min(spans, key=lambda s: s["start_time"])
+            cur.execute(
+                """INSERT INTO traces (id, project, name, environment, start_time, end_time, status, metadata, tags)
+                   VALUES (%s,%s,%s,%s,%s,%s,'ok',%s,%s) ON CONFLICT (id) DO NOTHING""",
+                (
+                    trace_id, project, (root or first)["name"],
+                    str(res.get("deployment.environment.name") or res.get("deployment.environment") or "dev"),
+                    first["start_time"], first["end_time"],
+                    Jsonb({"source": "otlp", "service": res.get("service.name")}), ["otel"],
+                ),
+            )
+            cur.execute("SELECT project FROM traces WHERE id = %s", (trace_id,))
+            if cur.fetchone()["project"] != project:
+                raise HTTPException(403, "trace id belongs to another project")
+            cur.executemany(
+                """INSERT INTO spans (id, trace_id, parent_id, name, kind, start_time, end_time, duration_ms, status,
+                                      error, input, output, attributes, model, input_tokens, output_tokens,
+                                      cache_read_tokens, cache_write_tokens, cost_usd)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                   ON CONFLICT (id) DO NOTHING""",
+                [
+                    (s["id"], trace_id, s["parent_id"], s["name"], s["kind"], s["start_time"], s["end_time"],
+                     s["duration_ms"], s["status"], s["error"], Jsonb(s["input"]), Jsonb(s["output"]),
+                     Jsonb(s["attributes"]), s["model"], s["input_tokens"], s["output_tokens"],
+                     s["cache_read_tokens"], s["cache_write_tokens"], s["cost_usd"])
+                    for s in spans
+                ],
+            )
+            # totals from every span stored so far; the root span, once it arrives, names the trace
+            cur.execute(
+                """UPDATE traces t SET
+                       start_time = a.start_time, end_time = a.end_time,
+                       duration_ms = EXTRACT(EPOCH FROM (a.end_time - a.start_time)) * 1000,
+                       span_count = a.n, input_tokens = a.inp, output_tokens = a.outp, cost_usd = a.cost,
+                       status = CASE WHEN a.errors > 0 THEN 'error' ELSE 'ok' END,
+                       name = COALESCE(r.name, t.name), input = COALESCE(r.input, t.input), output = COALESCE(r.output, t.output)
+                   FROM (SELECT min(start_time) start_time, max(end_time) end_time, count(*) n,
+                                sum(input_tokens) inp, sum(output_tokens) outp, sum(cost_usd) cost,
+                                count(*) FILTER (WHERE status = 'error') errors
+                         FROM spans WHERE trace_id = %s) a
+                   LEFT JOIN LATERAL (SELECT name, input, output FROM spans
+                                      WHERE trace_id = %s AND parent_id IS NULL LIMIT 1) r ON TRUE
+                   WHERE t.id = %s""",
+                (trace_id, trace_id, trace_id),
+            )
+    if "json" in ctype:
+        return Response("{}", media_type="application/json")
+    from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceResponse
+
+    return Response(ExportTraceServiceResponse().SerializeToString(), media_type="application/x-protobuf")
 
 
 @app.post("/api/eval-runs", status_code=201)
@@ -227,6 +296,74 @@ def stats(project: str, days: int = Query(14, ge=1, le=90)) -> dict[str, Any]:
         window,
     )
     return {"totals": totals, "daily": daily, "by_name": by_name, "by_span": by_span, "by_model": by_model}
+
+
+# --- prompt versions ----------------------------------------------------------
+# A prompt is the step that makes the call: an explicit `prompt.name` attribute on the LLM span, else
+# the parent span's name (with any ":variant" suffix dropped, so redflags:litigation and
+# redflags:offer share one prompt), else the LLM span's own name.
+PROMPT_FAMILY = "COALESCE(s.attributes->>'prompt.name', split_part(p.name, ':', 1), s.name)"
+
+
+@app.get("/api/prompts")
+def prompts(project: str) -> list[dict[str, Any]]:
+    """Every prompt in a project with its versions in the order they first appeared, each with call
+    volume, latency, cost, tokens, errors and the eval runs that exercised it."""
+    versions = rows(
+        f"""SELECT {PROMPT_FAMILY} AS prompt, s.prompt_hash AS hash,
+                   count(*) AS calls, min(s.start_time) AS first_seen, max(s.start_time) AS last_seen,
+                   percentile_cont(0.5) WITHIN GROUP (ORDER BY s.duration_ms) AS p50_ms,
+                   avg(s.cost_usd) AS avg_cost_usd, avg(s.input_tokens) AS avg_input_tokens,
+                   avg(s.output_tokens) AS avg_output_tokens,
+                   avg(CASE WHEN s.status = 'error' THEN 1.0 ELSE 0.0 END) AS error_rate,
+                   array_agg(DISTINCT s.model) FILTER (WHERE s.model IS NOT NULL) AS models
+            FROM spans s JOIN traces t ON t.id = s.trace_id LEFT JOIN spans p ON p.id = s.parent_id
+            WHERE t.project = %s AND s.prompt_hash IS NOT NULL
+            GROUP BY 1, 2 ORDER BY 1, min(s.start_time)""",
+        (project,),
+    )
+    evals = rows(
+        f"""SELECT x.hash, r.run_id, er.name, er.dataset, er.created_at, count(*) AS items, sc.key AS metric,
+                   avg(sc.value::text::double precision) AS mean
+            FROM (SELECT DISTINCT s.trace_id, s.prompt_hash AS hash FROM spans s JOIN traces t ON t.id = s.trace_id
+                  WHERE t.project = %s AND s.prompt_hash IS NOT NULL) x
+            JOIN eval_results r ON r.trace_id = x.trace_id
+            JOIN eval_runs er ON er.id = r.run_id
+            CROSS JOIN LATERAL jsonb_each(r.scores) sc
+            WHERE jsonb_typeof(sc.value) = 'number'
+            GROUP BY 1, 2, 3, 4, 5, 7""",
+        (project,),
+    )
+    runs: dict[str, dict[str, dict[str, Any]]] = {}
+    for e in evals:
+        run = runs.setdefault(e["hash"], {}).setdefault(
+            e["run_id"], {"id": e["run_id"], "name": e["name"], "dataset": e["dataset"], "created_at": e["created_at"], "items": 0, "scores": {}}
+        )
+        run["scores"][e["metric"]] = round(e["mean"], 4)
+        run["items"] = max(run["items"], e["items"])
+    out: dict[str, dict[str, Any]] = {}
+    for v in versions:
+        fam = out.setdefault(v["prompt"], {"prompt": v["prompt"], "versions": []})
+        fam["versions"].append({
+            **v,
+            "version": len(fam["versions"]) + 1,
+            "evals": sorted(runs.get(v["hash"], {}).values(), key=lambda r: r["created_at"]),
+        })
+    return sorted(out.values(), key=lambda f: (-len(f["versions"]), f["prompt"]))
+
+
+@app.get("/api/prompts/{prompt_hash}")
+def prompt_text(prompt_hash: str) -> dict[str, Any]:
+    """The system prompt behind a version, as plain text, for reading and diffing."""
+    found = rows("SELECT input->'system' AS system FROM spans WHERE prompt_hash = %s LIMIT 1", (prompt_hash,))
+    if not found:
+        raise HTTPException(404, "prompt version not found")
+    system = found[0]["system"]
+    if isinstance(system, list):
+        text = "\n\n".join(str(b.get("text") or b.get("content") or "") if isinstance(b, dict) else str(b) for b in system)
+    else:
+        text = system if isinstance(system, str) else json.dumps(system, indent=2)
+    return {"hash": prompt_hash, "text": text}
 
 
 @app.get("/api/eval-runs")

@@ -6,6 +6,7 @@ import { useFetch } from './lib/useFetch'
 import Compare from './pages/Compare'
 import Evals from './pages/Evals'
 import Overview from './pages/Overview'
+import Prompts from './pages/Prompts'
 import RunDetail from './pages/RunDetail'
 import TraceDetail from './pages/TraceDetail'
 import Traces from './pages/Traces'
@@ -49,6 +50,7 @@ function Shell() {
           <nav className="flex gap-1">
             <NavLink end to={`/p/${project}`} className={link}>Overview</NavLink>
             <NavLink to={`/p/${project}/traces`} className={link}>Traces</NavLink>
+            <NavLink to={`/p/${project}/prompts`} className={link}>Prompts</NavLink>
             <NavLink to={`/p/${project}/evals`} className={link}>Evals</NavLink>
           </nav>
           {STATIC && <span className="ml-auto hidden text-[12.5px] text-faint md:block">Read-only snapshot, 18 Dec 2026</span>}
@@ -60,6 +62,7 @@ function Shell() {
           <Route index element={<Overview project={project} />} />
           <Route path="traces" element={<Traces project={project} />} />
           <Route path="traces/:id" element={<TraceDetail />} />
+          <Route path="prompts" element={<Prompts project={project} />} />
           <Route path="evals" element={<Evals project={project} />} />
           <Route path="evals/compare" element={<Compare />} />
           <Route path="evals/:id" element={<RunDetail />} />

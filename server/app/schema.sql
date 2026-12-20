@@ -68,3 +68,11 @@ CREATE TABLE IF NOT EXISTS eval_results (
     trace_id   TEXT,
     PRIMARY KEY (run_id, item_id)
 );
+
+-- Prompt versions: a fingerprint of each LLM call's system prompt. Calls from the same step with a
+-- different fingerprint are different versions of that step's prompt (see /api/prompts).
+ALTER TABLE spans ADD COLUMN IF NOT EXISTS prompt_hash TEXT GENERATED ALWAYS AS (
+    CASE WHEN kind = 'llm' AND jsonb_typeof(input) = 'object' AND input ? 'system'
+         THEN left(md5((input -> 'system')::text), 12) END
+) STORED;
+CREATE INDEX IF NOT EXISTS spans_prompt ON spans (prompt_hash) WHERE prompt_hash IS NOT NULL;

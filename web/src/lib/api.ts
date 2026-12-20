@@ -101,6 +101,26 @@ export interface Comparison {
   improvements: string[]
 }
 
+export interface PromptVersion {
+  prompt: string
+  hash: string
+  version: number
+  calls: number
+  first_seen: string
+  last_seen: string
+  p50_ms: number | null
+  avg_cost_usd: number | null
+  avg_input_tokens: number
+  avg_output_tokens: number
+  error_rate: number
+  models: string[] | null
+  evals: { id: string; name: string; dataset: string; created_at: string; items: number; scores: Record<string, number> }[]
+}
+export interface PromptFamily {
+  prompt: string
+  versions: PromptVersion[]
+}
+
 /**
  * The online demo is a static snapshot: the same pages, reading JSON files exported
  * from the server (scripts/export_static.py). Trace filtering then runs in the browser.
@@ -119,6 +139,8 @@ async function staticGet<T>(path: string, p: Params = {}): Promise<T> {
   if (path === '/stats') return file(`stats/${p.project}-${p.days}`)
   if (path === '/eval-runs') return file(`runs-by-project/${p.project}`)
   if (path === '/eval-runs/compare') return file(`compare/${p.a}-${p.b}`)
+  if (path === '/prompts') return file(`prompts/${p.project}`)
+  if (path.startsWith('/prompts/')) return file(`prompt-text/${path.slice(9)}`)
   if (path === '/traces') {
     const all = await file<TraceRow[]>(`trace-lists/${p.project}`)
     const q = String(p.q ?? '').toLowerCase()
@@ -154,4 +176,6 @@ export const api = {
   runs: (project: string) => get<EvalRun[]>('/eval-runs', { project }),
   run: (id: string) => get<EvalRun & { results: EvalResult[] }>(`/eval-runs/${id}`),
   compare: (a: string, b: string) => get<Comparison>('/eval-runs/compare', { a, b }),
+  prompts: (project: string) => get<PromptFamily[]>('/prompts', { project }),
+  promptText: (hash: string) => get<{ hash: string; text: string }>(`/prompts/${hash}`),
 }

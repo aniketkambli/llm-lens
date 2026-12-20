@@ -53,6 +53,11 @@ def main() -> None:
         for t in rows:
             save(f"traces/{t['id']}", get(base, f"/traces/{t['id']}"))
         traces += len(rows)
+        prompts = get(base, "/prompts", project=p)
+        save(f"prompts/{p}", prompts)
+        for fam in prompts:
+            for v in fam["versions"]:
+                save(f"prompt-text/{v['hash']}", get(base, f"/prompts/{v['hash']}"))
         runs = get(base, "/eval-runs", project=p)
         save(f"runs-by-project/{p}", runs)
         for r in runs:
